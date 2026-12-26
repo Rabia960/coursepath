@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CoursePath — Prerequisite Schedule Checker</title>
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 9999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .node-transition {
+            transition: transform 0.2s ease, filter 0.2s ease, stroke 0.2s ease, fill 0.2s ease;
+        }
+    </style>
+</head>
+<body class="bg-[#f8fafc] text-slate-900 min-h-screen flex flex-col font-sans antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+    <!-- Top Navigation Bar -->
+    <nav class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <!-- Brand -->
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center shadow-sm shadow-indigo-200">
+                    <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="6" cy="18" r="2.5"/>
+                        <circle cx="18" cy="6" r="2.5"/>
+                        <circle cx="18" cy="18" r="2.5"/>
+                        <path d="M8.5 18h7"/>
+                        <path d="M7.8 16.2L16.2 7.8"/>
+                    </svg>
+                </div>
+                <div class="flex flex-col leading-tight">
+                    <span class="text-base font-bold tracking-tight text-slate-900">CoursePath</span>
+                    <span class="text-[11px] font-medium text-slate-500">Course Prerequisite &amp; Schedule Validator</span>
+                </div>
+            </div>
+
+            <!-- Subtle Status Badge -->
+            <div class="hidden sm:flex items-center gap-2 text-xs font-medium text-slate-600 bg-slate-100/80 border border-slate-200/70 px-3 py-1.5 rounded-full">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                Client-side Instant Engine
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6">
+
+        <!-- Intro Header & Quick Presets -->
+        <div class="flex flex-col xl:flex-row xl:items-end xl:justify-between gap-4">
+            <div class="space-y-1.5 max-w-2xl">
+                <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+                    Course Schedule Feasibility Checker
+                </h1>
+                <p class="text-sm sm:text-base text-slate-600 leading-relaxed">
+                    Define the total number of courses and their prerequisite dependencies to verify whether a valid completion order exists or detect circular dependencies.
+                </p>
+            </div>
+
+            <!-- Quick Preset Pills -->
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider mr-1">Presets:</span>
+                <button type="button" data-n="2" data-pairs="1:0" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 shadow-sm transition cursor-pointer">
+                    Linear (2, [[1,0]])
+                </button>
+                <button type="button" data-n="2" data-pairs="1:0,0:1" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 shadow-sm transition cursor-pointer">
+                    Circular (2, [[1,0],[0,1]])
+                </button>
+                <button type="button" data-n="4" data-pairs="" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 shadow-sm transition cursor-pointer">
+                    No Prerequisites (4)
+                </button>
+                <button type="button" data-n="4" data-pairs="1:0,2:0,3:1,3:2" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 shadow-sm transition cursor-pointer">
+                    Complex Valid (4)
+                </button>
+            </div>
+        </div>
+
+        <!-- Primary Workspace Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- Left Column: Input Configuration Card -->
+            <section class="lg:col-span-5 bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">Curriculum Inputs</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Configure courses and prerequisite rules</p>
+                    </div>
+                    <span id="courseRangePill" class="font-mono text-xs font-semibold px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100">
+                        Courses: 0–3
+                    </span>
+                </div>
+
+                <!-- Numeric Controls: numCourses & m -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="space-y-1.5">
+                        <label for="numCoursesInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-600">
+                            Number of Courses
+                        </label>
+                        <input
+                            id="numCoursesInput"
+                            type="number"
+                            min="1"
+                            max="2000"
+                            value="4"
+                            class="w-full font-mono text-sm px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition"
+                            placeholder="1 – 2000"
+                        />
+                        <p class="text-[11px] text-slate-400">Range: 1 to 2000</p>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label for="numPairsInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-600">
+                            Prerequisite Pairs (m)
+                        </label>
+                        <div class="flex gap-2">
+                            <input
+                                id="numPairsInput"
+                                type="number"
+                                min="0"
+                                max="5000"
+                                value="4"
+                                class="w-full font-mono text-sm px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition"
+                                placeholder="0 – 5000"
+                            />
+                            <button
+                                id="generatePairsBtn"
+                                type="button"
+                                class="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white text-xs font-semibold whitespace-nowrap transition cursor-pointer shadow-sm"
+                            >
+                                Generate
+                            </button>
+                        </div>
+                        <p class="text-[11px] text-slate-400">Range: 0 to 5000</p>
+                    </div>
+                </div>
+
+                <!-- Validation Error Box -->
+                <div id="validationAlert" class="hidden rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700 flex items-start gap-2">
+                    <svg class="w-4 h-4 shrink-0 mt-0.5 text-rose-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+                    </svg>
+                    <span id="validationText"></span>
+                </div>
+
+                <!-- Dynamic Prerequisite Pair List -->
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                            Prerequisite Rules (<span id="pairsCountLabel">4</span>)
+                        </span>
+                        <div class="flex items-center gap-3">
+                            <button id="addPairBtn" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 transition cursor-pointer">
+                                + Add Pair
+                            </button>
+                            <button id="clearPairsBtn" type="button" class="text-xs font-medium text-slate-400 hover:text-slate-700 transition cursor-pointer">
+                                Clear All
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="pairsListContainer" class="space-y-2.5 max-h-[340px] overflow-y-auto pr-1 custom-scroll">
+                        <!-- Dynamically rendered pair rows -->
+                    </div>
+                </div>
+
+                <!-- Primary Action Button -->
+                <button
+                    id="checkBtn"
+                    type="button"
+                    class="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold text-sm shadow-sm shadow-indigo-200 transition flex items-center justify-center gap-2 cursor-pointer"
+                >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                    Check Schedule Feasibility
+                </button>
+            </section>
+
+            <!-- Right Column: Results Dashboard -->
+            <div class="lg:col-span-7 space-y-6">
+
+                <!-- Status Banner -->
+                <section id="statusBanner" class="rounded-2xl border p-5 sm:p-6 shadow-sm transition-colors bg-emerald-50 border-emerald-200">
+                    <div class="flex items-start gap-3.5">
+                        <div id="statusIconBox" class="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-sm">
+                            <!-- Icon injected via JS -->
+                        </div>
+                        <div class="space-y-1 min-w-0">
+                            <div class="flex flex-wrap items-center gap-2.5">
+                                <h2 id="statusTitle" class="text-base sm:text-lg font-extrabold text-emerald-950">
+                                    Schedule Possible
+                                </h2>
+                                <span id="statusBadge" class="font-mono text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-600 text-white">
+                                    Output: true
+                                </span>
+                            </div>
+                            <p id="statusDesc" class="text-sm text-emerald-800 leading-relaxed">
+                                All courses can be completed with no circular dependencies.
+                            </p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- KPI Summary Row -->
+                <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-sm">
+                        <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Courses</div>
+                        <div id="kpiCourses" class="font-mono text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1.5">4</div>
+                        <div class="text-[11px] text-slate-500 mt-1">labeled 0 to 3</div>
+                    </div>
+
+                    <div class="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-sm">
+                        <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Prerequisite Rules</div>
+                        <div id="kpiRules" class="font-mono text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1.5">4</div>
+                        <div class="text-[11px] text-slate-500 mt-1">directed edges</div>
+                    </div>
+
+                    <div id="kpiStatusCard" class="bg-white border border-emerald-200 rounded-2xl p-4 sm:p-5 shadow-sm relative overflow-hidden">
+                        <div id="kpiStatusBar" class="absolute inset-x-0 top-0 h-1 bg-emerald-500"></div>
+                        <div id="kpiStatusLabel" class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Feasibility Status</div>
+                        <div id="kpiStatusValue" class="text-lg sm:text-xl font-extrabold text-slate-900 mt-2">Possible (DAG)</div>
+                        <div id="kpiStatusSub" class="text-[11px] text-slate-500 mt-1">acyclic graph</div>
+                    </div>
+                </section>
+
+                <!-- Recommended Course Order (shown only when valid) -->
+                <section id="orderSection" class="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-sm space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h2 class="text-base font-bold text-slate-900">Recommended Course Order</h2>
+                            <p class="text-xs text-slate-500 mt-0.5">A valid sequence that satisfies every prerequisite rule</p>
+                        </div>
+                        <span class="hidden sm:inline-flex text-[11px] font-mono font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md">
+                            Topological Order
+                        </span>
+                    </div>
+                    <div id="orderPills" class="flex flex-wrap items-center gap-2 pt-1 max-h-36 overflow-y-auto custom-scroll">
+                        <!-- Dynamically injected pills -->
+                    </div>
+                </section>
+
+                <!-- Interactive Dependency Graph Card -->
+                <section class="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-base font-bold text-slate-900">Dependency Graph</h2>
+                            <p class="text-xs text-slate-500 mt-0.5">Arrows point from prerequisite (bᵢ) → course (aᵢ). Hover over any node for details.</p>
+                        </div>
+                        <!-- Legend -->
+                        <div class="flex flex-wrap items-center gap-4 text-xs font-medium text-slate-600">
+                            <span class="inline-flex items-center gap-1.5">
+                                <span class="w-3 h-3 rounded-full bg-indigo-100 border-2 border-indigo-500"></span>
+                                Valid Course
+                            </span>
+                            <span class="inline-flex items-center gap-1.5">
+                                <span class="w-3 h-3 rounded-full bg-rose-100 border-2 border-rose-500"></span>
+                                Cycle / Blocked
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Graph Viewport -->
+                    <div class="relative w-full bg-slate-50/70 border border-slate-200/80 rounded-xl overflow-hidden">
+                        <div id="graphContainer" class="w-full h-[360px] flex items-center justify-center">
+                            <!-- Interactive SVG rendered here -->
+                        </div>
+                        <!-- Floating Node Tooltip -->
+                        <div
+                            id="graphTooltip"
+                            class="pointer-events-none opacity-0 transition-opacity duration-150 fixed z-50 bg-slate-900 text-white text-xs rounded-lg px-3 py-2.5 shadow-xl border border-slate-700 max-w-xs"
+                        >
+                            <div id="tooltipCourseTitle" class="font-mono font-bold text-indigo-300">Course 0</div>
+                            <div id="tooltipPrereqs" class="text-slate-200 mt-1">Prerequisites: None</div>
+                            <div id="tooltipDependents" class="text-slate-300 mt-0.5">Unlocks: None</div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <!-- Minimal Footer -->
+    <footer class="border-t border-slate-200/80 bg-white mt-12">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <div class="flex items-center gap-2">
+                <span class="font-semibold text-slate-700">CoursePath</span>
+                <span>•</span>
+                <span>Course Prerequisite &amp; Schedule Validator</span>
+            </div>
+            <div>Topological Sort • O(V + E) client-side engine</div>
+        </div>
+    </footer>
+
+    <script>
+        // --- State ---
+        let numCourses = 4;
+        // Each pair is [course a_i, prerequisite b_i]
+        let pairs = [
+            [1, 0],
+            [2, 0],
+            [3, 1],
+            [3, 2]
+        ];
+
+        const MAX_COURSES = 2000;
+        const MAX_PAIRS = 5000;
+        const GRAPH_NODE_LIMIT = 25;
+
+        // --- DOM Elements ---
+        const numCoursesInput = document.getElementById('numCoursesInput');
+        const numPairsInput = document.getElementById('numPairsInput');
+        const generatePairsBtn = document.getElementById('generatePairsBtn');
+        const addPairBtn = document.getElementById('addPairBtn');
+        const clearPairsBtn = document.getElementById('clearPairsBtn');
+        const checkBtn = document.getElementById('checkBtn');
+        const courseRangePill = document.getElementById('courseRangePill');
+        const pairsCountLabel = document.getElementById('pairsCountLabel');
+        const pairsListContainer = document.getElementById('pairsListContainer');
+        const validationAlert = document.getElementById('validationAlert');
+        const validationText = document.getElementById('validationText');
+
+        const statusBanner = document.getElementById('statusBanner');
+        const statusIconBox = document.getElementById('statusIconBox');
+        const statusTitle = document.getElementById('statusTitle');
+        const statusBadge = document.getElementById('statusBadge');
+        const statusDesc = document.getElementById('statusDesc');
+
+        const kpiCourses = document.getElementById('kpiCourses');
+        const kpiRules = document.getElementById('kpiRules');
+        const kpiStatusCard = document.getElementById('kpiStatusCard');
+        const kpiStatusBar = document.getElementById('kpiStatusBar');
+        const kpiStatusLabel = document.getElementById('kpiStatusLabel');
+        const kpiStatusValue = document.getElementById('kpiStatusValue');
+        const kpiStatusSub = document.getElementById('kpiStatusSub');
+
+        const orderSection = document.getElementById('orderSection');
+        const orderPills = document.getElementById('orderPills');
+        const graphContainer = document.getElementById('graphContainer');
+
+        const graphTooltip = document.getElementById('graphTooltip');
+        const tooltipCourseTitle = document.getElementById('tooltipCourseTitle');
+        const tooltipPrereqs = document.getElementById('tooltipPrereqs');
+        const tooltipDependents = document.getElementById('tooltipDependents');
+
+        // --- Validation Helpers ---
+        function showError(message) {
+            validationText.textContent = message;
+            validationAlert.classList.remove('hidden');
+        }
+
+        function clearError() {
+            validationAlert.classList.add('hidden');
+            validationText.textContent = '';
+        }
+
+        function updateHeaderLabels() {
+            const n = parseInt(numCoursesInput.value, 10);
+            if (Number.isInteger(n) && n >= 1 && n <= MAX_COURSES) {
+                courseRangePill.textContent = `Courses: 0–${n - 1}`;
+            } else {
+                courseRangePill.textContent = 'Courses: invalid';
+            }
+            pairsCountLabel.textContent = String(pairs.length);
+            numPairsInput.value = String(pairs.length);
+        }
+
+        // --- Render Dynamic Prerequisite Pair Rows ---
+        function renderPairRows() {
+            updateHeaderLabels();
+            pairsListContainer.innerHTML = '';
+
+            if (pairs.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center text-xs text-slate-500';
+                empty.innerHTML = 'No prerequisite rules configured.<br/><span class="text-slate-400">All courses can be taken independently.</span>';
+                pairsListContainer.appendChild(empty);
+                return;
+            }
+
+            pairs.forEach((pair, idx) => {
+                const row = document.createElement('div');
+                row.className = 'pair-row flex items-center justify-between gap-2 bg-slate-50/90 border border-slate-200 rounded-xl px-3 py-2.5';
+                row.dataset.idx = String(idx);
+
+                row.innerHTML = `
+                    <div class="flex flex-wrap items-center gap-1.5 text-xs text-slate-600 min-w-0">
+                        <span class="font-medium">To take</span>
+                        <input
+                            type="number"
+                            min="0"
+                            max="${MAX_COURSES - 1}"
+                            value="${pair[0]}"
+                            data-role="course"
+                            data-idx="${idx}"
+                            aria-label="Course a_${idx}"
+                            class="pair-input w-14 font-mono text-xs font-semibold text-center px-1.5 py-1 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                        />
+                        <span class="text-indigo-500 font-bold" title="requires">→</span>
+                        <span class="font-medium">finish</span>
+                        <input
+                            type="number"
+                            min="0"
+                            max="${MAX_COURSES - 1}"
+                            value="${pair[1]}"
+                            data-role="prereq"
+                            data-idx="${idx}"
+                            aria-label="Prerequisite b_${idx}"
+                            class="pair-input w-14 font-mono text-xs font-semibold text-center px-1.5 py-1 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                        />
+                    </div>
+                    <button
+                        type="button"
+                        data-remove-idx="${idx}"
+                        title="Remove pair"
+                        class="remove-pair-btn w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer shrink-0 font-bold text-sm"
+                    >
+                        &times;
+                    </button>
+                `;
+                pairsListContainer.appendChild(row);
+            });
+
+            // Sync state on input change
+            pairsListContainer.querySelectorAll('.pair-input').forEach(inp => {
+                inp.addEventListener('input', (e) => {
+                    const i = parseInt(e.target.dataset.idx, 10);
+                    const role = e.target.dataset.role;
+                    const val = e.target.value.trim();
+                    if (role === 'course') pairs[i][0] = val === '' ? '' : parseInt(val, 10);
+                    else pairs[i][1] = val === '' ? '' : parseInt(val, 10);
+                });
+                inp.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') handleCheckFeasibility();
+                });
+            });
+
+            // Remove individual pair
+            pairsListContainer.querySelectorAll('.remove-pair-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const i = parseInt(btn.dataset.removeIdx, 10);
+                    pairs.splice(i, 1);
+                    renderPairRows();
+                });
+            });
+        }
+
+        // --- Read & Validate Inputs ---
+        function validateAndReadInputs() {
+            clearError();
+
+            const rawN = numCoursesInput.value.trim();
+            if (!/^\d+$/.test(rawN)) {
+                showError('Number of courses must be a valid integer between 1 and 2000.');
+                return null;
+            }
+            const n = parseInt(rawN, 10);
+            if (n < 1 || n > MAX_COURSES) {
+                showError(`Number of courses must be between 1 and ${MAX_COURSES}.`);
+                return null;
+            }
+
+            const validatedPairs = [];
+            for (let i = 0; i < pairs.length; i++) {
+                const a = pairs[i][0];
+                const b = pairs[i][1];
+                if (!Number.isInteger(a) || !Number.isInteger(b)) {
+                    showError(`Rule #${i + 1}: Both Course and Prerequisite must be valid integers.`);
+                    return null;
+                }
+                if (a < 0 || a >= n || b < 0 || b >= n) {
+                    showError(`Rule #${i + 1} ([${a}, ${b}]): Values must be between 0 and ${n - 1}.`);
+                    return null;
+                }
+                validatedPairs.push([a, b]);
+            }
+
+            return { n, validPairs: validatedPairs };
+        }
+
+        // --- Kahn's Algorithm (BFS Topological Sort) + Cycle Detection ---
+        function analyzeSchedule(n, edgePairs) {
+            const adj = Array.from({ length: n }, () => []);
+            const prereqsOf = Array.from({ length: n }, () => []);
+            const indegree = new Array(n).fill(0);
+
+            for (const [course, prereq] of edgePairs) {
+                adj[prereq].push(course);
+                prereqsOf[course].push(prereq);
+                indegree[course]++;
+            }
+
+            const queue = [];
+            for (let i = 0; i < n; i++) {
+                if (indegree[i] === 0) queue.push(i);
+            }
+
+            const order = [];
+            let head = 0;
+            while (head < queue.length) {
+                const curr = queue[head++];
+                order.push(curr);
+                for (const next of adj[curr]) {
+                    indegree[next]--;
+                    if (indegree[next] === 0) {
+                        queue.push(next);
+                    }
+                }
+            }
+
+            const possible = order.length === n;
+
+            // Any node with remaining indegree > 0 is part of or blocked by a cycle
+            const blockedNodes = new Set();
+            const blockedEdges = new Set();
+            if (!possible) {
+                for (let i = 0; i < n; i++) {
+                    if (indegree[i] > 0) blockedNodes.add(i);
+                }
+                for (const [course, prereq] of edgePairs) {
+                    if (blockedNodes.has(course) && blockedNodes.has(prereq)) {
+                        blockedEdges.add(`${prereq}->${course}`);
+                    }
+                }
+            }
+
+            return {
+                possible,
+                order,
+                adj,
+                prereqsOf,
+                blockedNodes,
+                blockedEdges
+            };
+        }
+
+        // --- Update Dashboard UI ---
+        function renderResults(n, edgePairs, analysis) {
+            // KPI Cards
+            kpiCourses.textContent = n.toLocaleString();
+            kpiCourses.nextElementSibling.textContent = n === 1 ? 'labeled 0' : `labeled 0 to ${n - 1}`;
+            kpiRules.textContent = edgePairs.length.toLocaleString();
+
+            if (analysis.possible) {
+                // Status Banner (Emerald)
+                statusBanner.className = 'rounded-2xl border p-5 sm:p-6 shadow-sm transition-colors bg-emerald-50 border-emerald-200';
+                statusIconBox.className = 'w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-sm';
+                statusIconBox.innerHTML = `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>`;
+                statusTitle.className = 'text-base sm:text-lg font-extrabold text-emerald-950';
+                statusTitle.textContent = 'Schedule Possible';
+                statusBadge.className = 'font-mono text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-600 text-white';
+                statusBadge.textContent = 'Output: true';
+                statusDesc.className = 'text-sm text-emerald-800 leading-relaxed';
+                statusDesc.textContent = 'All courses can be completed with no circular dependencies.';
+
+                // KPI Feasibility Card
+                kpiStatusCard.className = 'bg-white border border-emerald-200 rounded-2xl p-4 sm:p-5 shadow-sm relative overflow-hidden';
+                kpiStatusBar.className = 'absolute inset-x-0 top-0 h-1 bg-emerald-500';
+                kpiStatusLabel.className = 'text-xs font-semibold uppercase tracking-wider text-emerald-700';
+                kpiStatusValue.textContent = 'Possible (DAG)';
+                kpiStatusSub.textContent = 'acyclic graph';
+
+                // Recommended Order Section
+                orderSection.classList.remove('hidden');
+                const previewLimit = 60;
+                const displayOrder = analysis.order.slice(0, previewLimit);
+                orderPills.innerHTML = displayOrder.map((c, idx) => `
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200/80 text-indigo-800 font-mono text-xs font-semibold">
+                        Course ${c}
+                    </span>
+                    ${idx < displayOrder.length - 1 ? '<span class="text-slate-400 text-xs font-bold">→</span>' : ''}
+                `).join('') + (analysis.order.length > previewLimit
+                    ? `<span class="text-xs text-slate-500 font-medium ml-1">… +${analysis.order.length - previewLimit} more</span>`
+                    : '');
+            } else {
+                // Status Banner (Rose)
+                statusBanner.className = 'rounded-2xl border p-5 sm:p-6 shadow-sm transition-colors bg-rose-50 border-rose-200';
+                statusIconBox.className = 'w-10 h-10 rounded-xl bg-rose-500 text-white flex items-center justify-center shrink-0 shadow-sm';
+                statusIconBox.innerHTML = `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>`;
+                statusTitle.className = 'text-base sm:text-lg font-extrabold text-rose-950';
+                statusTitle.textContent = 'Circular Dependency Detected';
+                statusBadge.className = 'font-mono text-xs font-bold px-2.5 py-0.5 rounded-full bg-rose-600 text-white';
+                statusBadge.textContent = 'Output: false';
+                statusDesc.className = 'text-sm text-rose-800 leading-relaxed';
+                statusDesc.textContent = 'It is impossible to finish all courses due to a dependency cycle.';
+
+                // KPI Feasibility Card
+                kpiStatusCard.className = 'bg-white border border-rose-200 rounded-2xl p-4 sm:p-5 shadow-sm relative overflow-hidden';
+                kpiStatusBar.className = 'absolute inset-x-0 top-0 h-1 bg-rose-500';
+                kpiStatusLabel.className = 'text-xs font-semibold uppercase tracking-wider text-rose-700';
+                kpiStatusValue.textContent = 'Blocked (Cycle)';
+                kpiStatusSub.textContent = `${analysis.blockedNodes.size} course${analysis.blockedNodes.size === 1 ? '' : 's'} blocked`;
+
+                // Hide Recommended Order when invalid
+                orderSection.classList.add('hidden');
+            }
+
+            renderDependencyGraph(n, edgePairs, analysis);
+        }
+
+        // --- Render Interactive SVG Dependency Graph ---
+        function renderDependencyGraph(n, edgePairs, analysis) {
+            if (n > GRAPH_NODE_LIMIT) {
+                graphContainer.innerHTML = `
+                    <div class="text-center px-6 py-8 max-w-md space-y-2">
+                        <div class="w-11 h-11 rounded-2xl bg-slate-200/80 text-slate-600 mx-auto flex items-center justify-center">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20 10 10 0 000-20z"/>
+                            </svg>
+                        </div>
+                        <h3 class="text-sm font-bold text-slate-800">Graph View Condensed (${n} Courses)</h3>
+                        <p class="text-xs text-slate-500 leading-relaxed">
+                            The schedule check completed accurately across all ${n} courses and ${edgePairs.length} prerequisite rules. Interactive SVG rendering is shown for graphs with up to ${GRAPH_NODE_LIMIT} courses to keep the layout readable.
+                        </p>
+                    </div>
+                `;
+                return;
+            }
+
+            const width = 680;
+            const height = 360;
+            const cx = width / 2;
+            const cy = height / 2;
+            const nodeR = n <= 8 ? 24 : n <= 16 ? 20 : 16;
+            const rx = n === 1 ? 0 : Math.min(250, 95 + n * 14);
+            const ry = n === 1 ? 0 : Math.min(130, 65 + n * 6);
+
+            // Compute node positions on a balanced ellipse (or straight line for 2 nodes)
+            const positions = [];
+            for (let i = 0; i < n; i++) {
+                if (n === 1) {
+                    positions.push({ x: cx, y: cy });
+                } else if (n === 2) {
+                    positions.push({ x: cx + (i === 0 ? -120 : 120), y: cy });
+                } else {
+                    const angle = (2 * Math.PI * i) / n - Math.PI / 2;
+                    positions.push({
+                        x: cx + rx * Math.cos(angle),
+                        y: cy + ry * Math.sin(angle)
+                    });
+                }
+            }
+
+            // Build directed edge paths (from prerequisite b -> course a)
+            const edgeSet = new Set(edgePairs.map(([a, b]) => `${b}->${a}`));
+            let edgesSvg = '';
+            const renderedEdges = new Set();
+
+            for (const [course, prereq] of edgePairs) {
+                const key = `${prereq}->${course}`;
+                if (renderedEdges.has(key)) continue;
+                renderedEdges.add(key);
+
+                const isBlocked = analysis.blockedEdges.has(key);
+                const strokeColor = isBlocked ? '#e11d48' : '#6366f1';
+                const markerId = isBlocked ? 'arrow-rose' : 'arrow-indigo';
+
+                if (prereq === course) {
+                    // Self-loop curve
+                    const p = positions[course];
+                    const lx = p.x;
+                    const ly = p.y - nodeR;
+                    edgesSvg += `
+                        <path d="M ${lx - 8} ${ly} C ${lx - 26} ${ly - 44}, ${lx + 26} ${ly - 44}, ${lx + 8} ${ly - 2}"
+                              fill="none" stroke="${strokeColor}" stroke-width="2.2" marker-end="url(#${markerId})" />
+                    `;
+                    continue;
+                }
+
+                const p1 = positions[prereq];
+                const p2 = positions[course];
+                const dx = p2.x - p1.x;
+                const dy = p2.y - p1.y;
+                const dist = Math.hypot(dx, dy) || 1;
+                const hasReverse = edgeSet.has(`${course}->${prereq}`);
+
+                if (hasReverse) {
+                    // Curve slightly outward so bidirectional arrows never overlap
+                    const nx = -dy / dist;
+                    const ny = dx / dist;
+                    const curve = 28;
+                    const qx = (p1.x + p2.x) / 2 + nx * curve;
+                    const qy = (p1.y + p2.y) / 2 + ny * curve;
+
+                    const sdx = qx - p1.x;
+                    const sdy = qy - p1.y;
+                    const sdist = Math.hypot(sdx, sdy) || 1;
+                    const sx = p1.x + (sdx / sdist) * nodeR;
+                    const sy = p1.y + (sdy / sdist) * nodeR;
+
+                    const edx = p2.x - qx;
+                    const edy = p2.y - qy;
+                    const edist = Math.hypot(edx, edy) || 1;
+                    const ex = p2.x - (edx / edist) * (nodeR + 4);
+                    const ey = p2.y - (edy / edist) * (nodeR + 4);
+
+                    edgesSvg += `
+                        <path d="M ${sx} ${sy} Q ${qx} ${qy} ${ex} ${ey}"
+                              fill="none" stroke="${strokeColor}" stroke-width="${isBlocked ? 2.4 : 2}" marker-end="url(#${markerId})" />
+                    `;
+                } else {
+                    const sx = p1.x + (dx / dist) * nodeR;
+                    const sy = p1.y + (dy / dist) * nodeR;
+                    const ex = p2.x - (dx / dist) * (nodeR + 4);
+                    const ey = p2.y - (dy / dist) * (nodeR + 4);
+                    edgesSvg += `
+                        <line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}"
+                              stroke="${strokeColor}" stroke-width="${isBlocked ? 2.4 : 2}" stroke-opacity="0.88" marker-end="url(#${markerId})" />
+                    `;
+                }
+            }
+
+            // Build course nodes
+            const nodesSvg = positions.map((p, i) => {
+                const isBlocked = analysis.blockedNodes.has(i);
+                const fill = isBlocked ? '#ffe4e6' : '#eef2ff';
+                const stroke = isBlocked ? '#e11d48' : '#4f46e5';
+                const textColor = isBlocked ? '#9f1239' : '#312e81';
+                const prereqs = [...new Set(analysis.prereqsOf[i])].sort((a, b) => a - b);
+                const dependents = [...new Set(analysis.adj[i])].sort((a, b) => a - b);
+
+                return `
+                    <g class="graph-node cursor-pointer node-transition"
+                       data-course="${i}"
+                       data-blocked="${isBlocked}"
+                       data-prereqs="${prereqs.join(', ')}"
+                       data-dependents="${dependents.join(', ')}">
+                        <circle cx="${p.x}" cy="${p.y}" r="${nodeR}" fill="${fill}" stroke="${stroke}" stroke-width="2.5" />
+                        <text x="${p.x}" y="${p.y}" text-anchor="middle" dominant-baseline="central"
+                              fill="${textColor}" font-family="JetBrains Mono, monospace"
+                              font-size="${nodeR >= 22 ? 14 : 12}" font-weight="700">${i}</text>
+                    </g>
+                `;
+            }).join('');
+
+            graphContainer.innerHTML = `
+                <svg viewBox="0 0 ${width} ${height}" class="w-full h-full select-none" role="img" aria-label="Course dependency directed graph">
+                    <defs>
+                        <marker id="arrow-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                            <path d="M 0 1 L 10 5 L 0 9 z" fill="#6366f1" />
+                        </marker>
+                        <marker id="arrow-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                            <path d="M 0 1 L 10 5 L 0 9 z" fill="#e11d48" />
+                        </marker>
+                    </defs>
+                    ${edgesSvg}
+                    ${nodesSvg}
+                </svg>
+            `;
+
+            // Attach interactive node tooltips
+            graphContainer.querySelectorAll('.graph-node').forEach(node => {
+                node.addEventListener('mouseenter', (e) => {
+                    const c = node.dataset.course;
+                    const blocked = node.dataset.blocked === 'true';
+                    const prereqText = node.dataset.prereqs ? `Course ${node.dataset.prereqs.split(', ').join(', ')}` : 'None';
+                    const depText = node.dataset.dependents ? `Course ${node.dataset.dependents.split(', ').join(', ')}` : 'None';
+
+                    tooltipCourseTitle.textContent = `Course ${c}${blocked ? ' • Blocked' : ''}`;
+                    tooltipCourseTitle.className = `font-mono font-bold ${blocked ? 'text-rose-400' : 'text-indigo-300'}`;
+                    tooltipPrereqs.textContent = `Prerequisites: ${prereqText}`;
+                    tooltipDependents.textContent = `Unlocks: ${depText}`;
+                    graphTooltip.classList.remove('opacity-0');
+                    moveTooltip(e);
+                });
+                node.addEventListener('mousemove', moveTooltip);
+                node.addEventListener('mouseleave', () => {
+                    graphTooltip.classList.add('opacity-0');
+                });
+            });
+        }
+
+        function moveTooltip(e) {
+            const offset = 14;
+            let x = e.clientX + offset;
+            let y = e.clientY - 56;
+            if (x + 220 > window.innerWidth) x = e.clientX - 220;
+            if (y < 10) y = e.clientY + offset;
+            graphTooltip.style.left = `${x}px`;
+            graphTooltip.style.top = `${y}px`;
+        }
+
+        // --- Event Handlers ---
+        function handleCheckFeasibility() {
+            const parsed = validateAndReadInputs();
+            if (!parsed) return;
+            numCourses = parsed.n;
+            pairs = parsed.validPairs;
+            const analysis = analyzeSchedule(numCourses, pairs);
+            renderResults(numCourses, pairs, analysis);
+        }
+
+        generatePairsBtn.addEventListener('click', () => {
+            clearError();
+            const rawN = numCoursesInput.value.trim();
+            const rawM = numPairsInput.value.trim();
+            if (!/^\d+$/.test(rawN) || parseInt(rawN, 10) < 1 || parseInt(rawN, 10) > MAX_COURSES) {
+                showError(`Number of courses must be between 1 and ${MAX_COURSES}.`);
+                return;
+            }
+            if (!/^\d+$/.test(rawM) || parseInt(rawM, 10) < 0 || parseInt(rawM, 10) > MAX_PAIRS) {
+                showError(`Number of prerequisite pairs must be between 0 and ${MAX_PAIRS}.`);
+                return;
+            }
+            const n = parseInt(rawN, 10);
+            const m = parseInt(rawM, 10);
+            numCourses = n;
+
+            const nextPairs = [];
+            for (let i = 0; i < m; i++) {
+                if (i < pairs.length) {
+                    const a = Number.isInteger(pairs[i][0]) && pairs[i][0] < n ? pairs[i][0] : 0;
+                    const b = Number.isInteger(pairs[i][1]) && pairs[i][1] < n ? pairs[i][1] : 0;
+                    nextPairs.push([a, b]);
+                } else {
+                    nextPairs.push([Math.min(i + 1, n - 1), 0]);
+                }
+            }
+            pairs = nextPairs;
+            renderPairRows();
+        });
+
+        addPairBtn.addEventListener('click', () => {
+            clearError();
+            if (pairs.length >= MAX_PAIRS) {
+                showError(`Maximum of ${MAX_PAIRS} prerequisite pairs reached.`);
+                return;
+            }
+            const n = Math.max(1, parseInt(numCoursesInput.value, 10) || numCourses);
+            pairs.push([n > 1 ? 1 : 0, 0]);
+            renderPairRows();
+            pairsListContainer.scrollTop = pairsListContainer.scrollHeight;
+        });
+
+        clearPairsBtn.addEventListener('click', () => {
+            clearError();
+            pairs = [];
+            renderPairRows();
+            handleCheckFeasibility();
+        });
+
+        numCoursesInput.addEventListener('input', updateHeaderLabels);
+        checkBtn.addEventListener('click', handleCheckFeasibility);
+
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                clearError();
+                const n = parseInt(btn.dataset.n, 10);
+                const rawPairs = btn.dataset.pairs;
+                numCourses = n;
+                numCoursesInput.value = String(n);
+                pairs = rawPairs
+                    ? rawPairs.split(',').map(item => item.split(':').map(v => parseInt(v, 10)))
+                    : [];
+                renderPairRows();
+                const analysis = analyzeSchedule(numCourses, pairs);
+                renderResults(numCourses, pairs, analysis);
+            });
+        });
+
+        // --- Initial Render ---
+        window.addEventListener('DOMContentLoaded', () => {
+            renderPairRows();
+            const initialAnalysis = analyzeSchedule(numCourses, pairs);
+            renderResults(numCourses, pairs, initialAnalysis);
+        });
+    </script>
+</body>
+</html>
